@@ -1,4 +1,6 @@
+
 require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
 
@@ -7,9 +9,32 @@ const shipmentController = require('./controllers/shipmentController');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Middleware
-app.use(cors());
+// CORS configuration
+const allowedOrigins = [
+    'http://localhost:5500',
+    'http://127.0.0.1:5500',
+    'https://fast-track-frontend-nine.vercel.app'
+];
+
+app.use(cors({
+    origin: function (origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error('Not allowed by CORS'));
+    }
+}));
+
 app.use(express.json());
+
+// Health Check
+app.get('/', (req, res) => {
+    res.json({
+        status: 'success',
+        message: 'Fast Track Express API is running live 🚀'
+    });
+});
 
 // API Routes
 app.get('/api/shipments/all', shipmentController.getAllShipments);
@@ -18,27 +43,32 @@ app.post('/api/shipments/create', shipmentController.createShipment);
 app.patch('/api/shipments/status', shipmentController.updateShipmentStatus);
 app.get('/api/receipts/download/:code', shipmentController.downloadReceipt);
 
-// Health Check Route
-app.get('/', (req, res) => {
-    res.json({ status: "Fast Track Express API is running live 🚀" });
+// 404 Handler
+app.use((req, res) => {
+    res.status(404).json({
+        error: `Route not found: ${req.method} ${req.originalUrl}`
+    });
 });
 
-// Clean JSON 404 Handler for Unmatched Routes
-app.use((req, res) => {
-    console.warn(`[404 Unmatched] ${req.method} ${req.originalUrl}`);
-    res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
+// Error Handler
+app.use((err, req, res, next) => {
+    console.error('Server error:', err.message);
+
+    res.status(500).json({
+        error: 'Internal server error'
+    });
 });
 
 // Start Server
-app.listen(PORT, () => {
-    console.log(`🚀 Fast Track Express Backend running on port ${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Fast Track Express Backend running on port ${PORT}`);
 });
 
-// Verification block inside server.js
+// Resend Verification
 const resendApiKey = process.env.RESEND_API_KEY;
 
 if (!resendApiKey || resendApiKey.includes('your_')) {
-    console.log('\x1b[33m%s\x1b[0m', '⚠️  [Resend Status] RESEND_API_KEY is missing or invalid in .env file (Running in MOCK mode)');
+    console.log('⚠️ Resend API key missing or invalid');
 } else {
-    console.log('\x1b[32m%s\x1b[0m', `✅ [Resend Status] Connected! Key detected: ${resendApiKey.substring(0, 7)}...`);
+    console.log('✅ Resend API key detected');
 }

@@ -284,7 +284,7 @@ async function sendArrivalEmailAlert(shipment) {
     const sender = shipment.senderName || shipment.sender_name || 'Sender';
     const amountPaid = parseFloat(shipment.amountPaid || shipment.amount_paid || 0).toFixed(2);
 
-    const directTrackingUrl = `https://fasttrackexpress.com/?track=${code}`;
+    const directTrackingUrl = `https://fast-track-frontend-nine.vercel.app//?track=${code}`;
 
     const htmlContent = `
     <!DOCTYPE html>
