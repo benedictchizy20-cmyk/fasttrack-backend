@@ -3,12 +3,23 @@ const PDFDocument = require('pdfkit');
 const { sendWhatsAppAlert } = require('../services/whatsappService');
 const { sendEmailAlert, sendArrivalEmailAlert } = require('../services/emailService');
 
-const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 const ARRIVED_STATUS = 'Arrived - Waiting to be Cleared';
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function hasReachedTwoDays(createdAt) {
+    if (!createdAt) return false;
+    const createdDate = new Date(createdAt);
+    const now = new Date();
+
+    const startOfCreatedDay = Date.UTC(createdDate.getUTCFullYear(), createdDate.getUTCMonth(), createdDate.getUTCDate());
+    const startOfToday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+    return Math.floor((startOfToday - startOfCreatedDay) / MS_PER_DAY) >= 2;
+}
 
 /**
  * GET /api/shipments/track/:code
- * Fetch tracking details by code and auto-transition to arrived after 2 days
+ * Fetch tracking details by code and auto-transition to arrived after 2 calendar days
  */
 async function getShipmentByCode(req, res) {
     try {
@@ -25,7 +36,7 @@ async function getShipmentByCode(req, res) {
         }
 
         let currentStatus = data.status;
-        let currentEta = data.eta || "3-5 Business Days";
+        let currentEta = data.eta || "2 Business Days";
         let currentSpeed = data.speed || "520 knots";
         let timeline = Array.isArray(data.timeline) ? [...data.timeline] : [
             { title: "In Transit", desc: "Package moving on global carrier route", time: "Live", completed: false, active: true },
@@ -33,14 +44,14 @@ async function getShipmentByCode(req, res) {
         ];
 
         const createdAt = data.created_at;
-        const isOlderThanTwoDays = createdAt && (Date.now() - new Date(createdAt).getTime() >= TWO_DAYS_MS);
+        const isOlderThanTwoDays = hasReachedTwoDays(createdAt);
 
         if (isOlderThanTwoDays && currentStatus !== ARRIVED_STATUS && currentStatus !== 'Delivered') {
             currentStatus = ARRIVED_STATUS;
             currentEta = "Arrived at Destination Hub";
             currentSpeed = "0 knots (Stationary)";
 
-            const arrivedAtTime = new Date(new Date(createdAt).getTime() + TWO_DAYS_MS).toLocaleString();
+            const arrivedAtTime = new Date(new Date(createdAt).getTime() + (2 * MS_PER_DAY)).toLocaleString();
             timeline = timeline.map(step => ({
                 ...step,
                 completed: true,
@@ -126,7 +137,7 @@ async function getAllShipments(req, res) {
         if (error) throw error;
 
         const formattedList = data.map(item => {
-            const isOlderThanTwoDays = item.created_at && (Date.now() - new Date(item.created_at).getTime() >= TWO_DAYS_MS);
+            const isOlderThanTwoDays = hasReachedTwoDays(item.created_at);
             const displayStatus = (isOlderThanTwoDays && item.status !== 'Delivered')
                 ? ARRIVED_STATUS
                 : item.status;
@@ -175,7 +186,7 @@ async function createShipment(req, res) {
             destination: payload.destination,
             transport_type: payload.transportType || 'plane',
             transport_details: payload.transportType === 'ship' ? 'Ocean Cargo Vessel' : 'Air Freight Flight',
-            eta: payload.eta || '3-5 Business Days',
+            eta: payload.eta || '2 Business Days',
             speed: payload.speed || '520 knots',
             customer_phone: payload.customerPhone || '',
             customer_email: payload.customerEmail || '',
